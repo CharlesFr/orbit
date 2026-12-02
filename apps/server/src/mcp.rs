@@ -239,6 +239,8 @@ struct CreateArgs {
     title: String,
     #[serde(default)]
     description: String,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes.
+    source_url: Option<String>,
     #[serde(default = "default_priority")]
     priority: String,
     /// Creates the task as a sub-issue of this task: its id, or its identifier such as ENG-12.
@@ -272,6 +274,9 @@ struct UpdateArgs {
     expected_version: u64,
     title: Option<String>,
     description: Option<String>,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes; `null` clears it.
+    #[serde(default, deserialize_with = "present")]
+    source_url: Option<Option<String>>,
     status_id: Option<String>,
     priority: Option<String>,
     /// Makes the task a sub-issue of this task (its id, or its identifier such as ENG-12).
@@ -667,12 +672,12 @@ fn tools() -> Vec<Tool> {
     let mut tools = vec![
         write_definition::<CreateArgs>(
             "create_task",
-            "Create a task in an approved project. With parent_task_id, the task is a sub-issue of that task. assignee_ids takes member user IDs; label_ids takes label IDs of the project, from list_labels; milestone_id and cycle_id take IDs from list_milestones and list_cycles; due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time) and due_start_at makes it a range.",
+            "Create a task in an approved project. With parent_task_id, the task is a sub-issue of that task. source_url takes an absolute http or https URL (up to 2048 bytes). assignee_ids takes member user IDs; label_ids takes label IDs of the project, from list_labels; milestone_id and cycle_id take IDs from list_milestones and list_cycles; due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time) and due_start_at makes it a range.",
             false,
         ),
         write_definition::<UpdateArgs>(
             "update_task",
-            "Update a task using its current version. parent_task_id moves the task under another task; null detaches it. Related task projects must also be approved. assignee_ids replaces the assignees: add your get_me user id to claim a task, send [] to unassign everyone. label_ids replaces the labels with label IDs of the task's project (from list_labels); [] removes all labels. recurrence makes the task repeat, e.g. {\"frequency\": \"weekly\", \"interval\": 1, \"weekdays\": [\"mon\", \"wed\"], \"base\": \"due\"}; base \"completion\" counts from the day it is completed (no weekdays); null stops repeating. milestone_id, cycle_id and estimate set the plan; null clears each. due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time); due_start_at makes it a range; null clears each. duplicate_of_id marks the task as a duplicate of another task and moves it to the Duplicate status; null unmarks it.",
+            "Update a task using its current version. parent_task_id moves the task under another task; null detaches it. Related task projects must also be approved. source_url sets an absolute http or https URL (up to 2048 bytes); null clears it. assignee_ids replaces the assignees: add your get_me user id to claim a task, send [] to unassign everyone. label_ids replaces the labels with label IDs of the task's project (from list_labels); [] removes all labels. recurrence makes the task repeat, e.g. {\"frequency\": \"weekly\", \"interval\": 1, \"weekdays\": [\"mon\", \"wed\"], \"base\": \"due\"}; base \"completion\" counts from the day it is completed (no weekdays); null stops repeating. milestone_id, cycle_id and estimate set the plan; null clears each. due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time); due_start_at makes it a range; null clears each. duplicate_of_id marks the task as a duplicate of another task and moves it to the Duplicate status; null unmarks it.",
             true,
         ),
         write_definition::<DeleteArgs>(
@@ -1051,6 +1056,7 @@ impl TaskTools {
                         status_id,
                         title: a.title,
                         description: a.description,
+                        source_url: a.source_url,
                         priority: a.priority,
                         assignee_ids,
                         label_ids,
@@ -1091,6 +1097,7 @@ impl TaskTools {
                     let patch = TaskPatch {
                         title: a.title,
                         description: a.description,
+                        source_url: a.source_url,
                         status_id,
                         priority: a.priority,
                         parent_task_id,
@@ -1460,6 +1467,9 @@ fn tool_error(error: TokenApiError) -> Result<CallToolResult, ErrorData> {
                 "cycle_id must be a cycle of the task's project (see list_cycles)"
             }
             TaskError::Invalid { field: "estimate" } => "estimate must be 0 to 1000 points",
+            TaskError::Invalid {
+                field: "source_url",
+            } => "source_url must be an http or https URL of at most 2048 bytes",
             TaskError::Invalid { field: "task_id" } => {
                 "other_task_id must be another live task in an approved project"
             }

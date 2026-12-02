@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 
 use super::{
     Authorized, CycleView, Result, TaskPatch, TaskView, TokenApiError, cycle_views, page_limit,
-    validate_task_input,
+    validate_source_url, validate_task_input,
 };
 use crate::repositories::api_tokens::ApiTokenScope;
 use crate::repositories::project_members::ProjectMemberRecord;
@@ -75,6 +75,9 @@ impl Authorized<'_> {
                 patch.description.as_deref(),
                 patch.priority.as_deref(),
             )?;
+            if let Some(Some(url)) = patch.source_url.as_ref() {
+                validate_source_url(url)?;
+            }
             let recurrence = patch
                 .recurrence
                 .map(|value| value.map(|recurrence| recurrence.rule()).transpose())
@@ -93,6 +96,7 @@ impl Authorized<'_> {
                 changes: TaskChanges {
                     title: patch.title,
                     description: patch.description,
+                    source_url: patch.source_url,
                     status_id: patch.status_id,
                     priority: patch.priority,
                     assignee_ids: patch.assignee_ids,

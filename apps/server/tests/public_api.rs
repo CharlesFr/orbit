@@ -411,6 +411,7 @@ async fn read_endpoints_return_public_fields_of_approved_projects_only() {
             "priority",
             "project_id",
             "recurrence",
+            "source_url",
             "status_id",
             "title",
             "updated_at",
@@ -1663,6 +1664,149 @@ async fn due_dates_can_be_set_kept_and_cleared() {
         .call(Some(&token), "POST", "/tasks", Some(json!({"project_id": f.project, "status_id": status, "title": "Bad", "due_at": "tomorrow"})))
         .await;
     assert_eq!(code, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn source_url_can_be_set_kept_cleared_and_validated() {
+    let f = Fixture::new().await;
+    let (token, _) = f.token(&[ApiTokenScope::TasksWrite], false).await;
+    let status = f.first_status(f.project).await;
+
+    let (code, task) = f
+        .call(
+            Some(&token),
+            "POST",
+            "/tasks",
+            Some(json!({
+                "project_id": f.project,
+                "status_id": status,
+                "title": "From notes",
+                "source_url": "https://docs.google.com/document/d/abc/edit"
+            })),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CREATED, "{task}");
+    assert_eq!(
+        task["source_url"],
+        "https://docs.google.com/document/d/abc/edit"
+    );
+    let id = task["id"].as_str().unwrap().to_owned();
+
+    // Omitting source_url keeps the existing value.
+    let (code, kept) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{id}"),
+            Some(json!({"expected_version": task["version"], "title": "From notes 2"})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{kept}");
+    assert_eq!(
+        kept["source_url"],
+        "https://docs.google.com/document/d/abc/edit"
+    );
+
+    // Updating source_url replaces it.
+    let (code, updated) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{id}"),
+            Some(json!({
+                "expected_version": kept["version"],
+                "source_url": "https://example.com/meeting/2"
+            })),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{updated}");
+    assert_eq!(updated["source_url"], "https://example.com/meeting/2");
+
+    // Bulk update can set and clear source_url too.
+    let (code, bulk) = f
+        .call(
+            Some(&token),
+            "POST",
+            "/tasks/bulk",
+            Some(json!({
+                "updates": [{
+                    "task": id,
+                    "expected_version": updated["version"],
+                    "source_url": "https://example.com/meeting/3"
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{bulk}");
+    assert_eq!(
+        bulk["items"][0]["source_url"],
+        "https://example.com/meeting/3"
+    );
+
+    // Explicit null clears source_url.
+    let (code, cleared) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{id}"),
+            Some(json!({"expected_version": bulk["items"][0]["version"], "source_url": null})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["source_url"], Value::Null);
+
+    // Invalid URLs fail validation with 422 on create, patch, and bulk update.
+    let too_long = format!("https://example.com/{}", "a".repeat(2040));
+    for bad in [
+        "javascript:alert(1)",
+        "not-a-url",
+        "https://example.com/has space",
+        too_long.as_str(),
+    ] {
+        let (code, err) = f
+            .call(
+                Some(&token),
+                "POST",
+                "/tasks",
+                Some(json!({
+                    "project_id": f.project,
+                    "status_id": status,
+                    "title": "Bad source",
+                    "source_url": bad
+                })),
+            )
+            .await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {err}");
+        assert!(err["errors"]["source_url"].is_array(), "{bad}: {err}");
+    }
+
+    let (code, err) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{id}"),
+            Some(json!({"expected_version": cleared["version"], "source_url": "ftp://example.com/file"})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert!(err["errors"]["source_url"].is_array(), "{err}");
+
+    let (code, err) = f
+        .call(
+            Some(&token),
+            "POST",
+            "/tasks/bulk",
+            Some(json!({
+                "updates": [{
+                    "task": id,
+                    "expected_version": cleared["version"],
+                    "source_url": "javascript:alert(1)"
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+    assert!(err["errors"]["source_url"].is_array(), "{err}");
 }
 
 #[tokio::test]

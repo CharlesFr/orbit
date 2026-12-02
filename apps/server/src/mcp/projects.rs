@@ -393,6 +393,7 @@ async fn bulk_item(
             patch: TaskPatch {
                 title: a.title,
                 description: a.description,
+                source_url: a.source_url,
                 status_id,
                 priority: a.priority,
                 parent_task_id,

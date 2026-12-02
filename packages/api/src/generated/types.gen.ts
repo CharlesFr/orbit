@@ -4619,6 +4619,10 @@ export type ListPublicTask = {
         priority: string;
         project_id: string;
         recurrence: null | TaskRecurrence;
+        /**
+         * Absolute http(s) URL of the task's external source; `null` when none.
+         */
+        source_url: string | null;
         status_id: string;
         title: string;
         updated_at: string;
@@ -8414,6 +8418,10 @@ export type PublicBulkTaskUpdate = {
      */
     priority?: string | null;
     recurrence?: null | TaskRecurrence;
+    /**
+     * Absolute http(s) URL of the task's external source, up to 2,048 bytes; `null` clears it.
+     */
+    source_url?: string | null;
     status_id?: string | null;
     /**
      * A task UUID or identifier such as `ENG-12`, in an approved project.
@@ -8865,6 +8873,10 @@ export type PublicCreateTaskBody = {
      */
     priority?: string;
     project_id: string;
+    /**
+     * Absolute http(s) URL of the task's external source, up to 2,048 bytes.
+     */
+    source_url?: string | null;
     /**
      * A status of the task's project.
      */
@@ -10041,6 +10053,10 @@ export type PublicTask = {
     priority: string;
     project_id: string;
     recurrence: null | TaskRecurrence;
+    /**
+     * Absolute http(s) URL of the task's external source; `null` when none.
+     */
+    source_url: string | null;
     status_id: string;
     title: string;
     updated_at: string;
@@ -10540,6 +10556,10 @@ export type PublicUpdateTaskBody = {
      */
     priority?: string | null;
     recurrence?: null | TaskRecurrence;
+    /**
+     * Absolute http(s) URL of the task's external source, up to 2,048 bytes; `null` clears it.
+     */
+    source_url?: string | null;
     status_id?: string | null;
     /**
      * 1 to 500 characters.

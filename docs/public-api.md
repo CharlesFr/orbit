@@ -353,7 +353,7 @@ A task:
 ```json
 {
   "id": "…", "project_id": "…", "number": 12, "status_id": "…",
-  "title": "Fix login", "description": "Markdown text", "priority": "high",
+  "title": "Fix login", "description": "Markdown text", "source_url": null, "priority": "high",
   "assignee_ids": ["…"], "label_ids": ["…"],
   "due_start_at": null, "due_at": null,
   "milestone_id": null, "cycle_id": null, "estimate": 3,
@@ -414,6 +414,7 @@ curl -sS "$ORBIT_WS/tasks/ENG-12" -H "Authorization: Bearer $ORBIT_TOKEN"
 `POST /workspaces/{workspace_id}/tasks`. Scope: `tasks:write`. Response: `201` with the task. Body:
 `project_id` and `status_id` (required), `title` (required, 1 to 500
 characters), and the optional `description` (Markdown, up to 50,000 bytes),
+`source_url` (an absolute `http` or `https` URL, up to 2,048 bytes),
 `priority` (default `none`), `assignee_ids`, `label_ids`, `parent_task_id`,
 `milestone_id`, `cycle_id`, `estimate`, `due_start_at` and `due_at` (RFC 3339 times; `due_start_at` needs `due_at` and
 must not be after it).
@@ -429,11 +430,11 @@ curl -sS "$ORBIT_WS/tasks" -H "Authorization: Bearer $ORBIT_TOKEN" \
 
 `PATCH /workspaces/{workspace_id}/tasks/{task}`. Scope: `tasks:write`. Response: `200` with the task. Body:
 `expected_version` (required, the `version` that you read), and the optional
-`title`, `description`, `status_id`, `priority`, `assignee_ids`, `label_ids`,
+`title`, `description`, `source_url`, `status_id`, `priority`, `assignee_ids`, `label_ids`,
 `due_start_at`, `due_at`, `milestone_id`, `cycle_id`, `estimate`, `parent_task_id` and
 `duplicate_of_id`. A list replaces the old list. `duplicate_of_id` (a task UUID or identifier in
 an approved project) marks the task as a duplicate of that task and moves it to the Duplicate
-status; `null` unmarks it. A missing field keeps its value, `null` clears a due date, the
+status; `null` unmarks it. A missing field keeps its value, `null` clears `source_url`, a due date, the
 milestone, the cycle or the estimate, and `parent_task_id: null` detaches the task from its
 parent (a new parent is a task UUID or an identifier such as `ENG-12`). A new parent and all the tasks related to it must be in approved projects. If the task changed after you read it, the
 response is `409`. This includes edits that people make to the description in

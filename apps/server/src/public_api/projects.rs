@@ -70,6 +70,9 @@ pub(super) struct BulkTaskItem {
     title: Option<String>,
     /// Markdown, up to 50,000 bytes.
     description: Option<String>,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes; `null` clears it.
+    #[serde(default, deserialize_with = "present")]
+    source_url: Option<Option<String>>,
     #[schema(value_type = Option<String>)]
     status_id: Option<Id>,
     /// `none`, `low`, `medium`, `high` or `urgent`.
@@ -254,6 +257,7 @@ async fn patch(api: &Authorized<'_>, item: BulkTaskItem) -> Result<BulkTaskUpdat
         patch: TaskPatch {
             title: item.title,
             description: item.description,
+            source_url: item.source_url,
             status_id: item.status_id,
             priority: item.priority,
             assignee_ids: item.assignee_ids,

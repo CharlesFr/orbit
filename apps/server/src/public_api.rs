@@ -1033,6 +1033,8 @@ struct CreateTaskBody {
     /// Markdown, up to 50,000 bytes.
     #[serde(default)]
     description: String,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes.
+    source_url: Option<String>,
     /// `none`, `low`, `medium`, `high` or `urgent`.
     #[serde(default = "default_priority")]
     #[schema(default = "none")]
@@ -1097,6 +1099,9 @@ struct UpdateTaskBody {
     title: Option<String>,
     /// Markdown, up to 50,000 bytes.
     description: Option<String>,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes; `null` clears it.
+    #[serde(default, deserialize_with = "present")]
+    source_url: Option<Option<String>>,
     #[schema(value_type = Option<String>)]
     status_id: Option<Id>,
     /// `none`, `low`, `medium`, `high` or `urgent`.
@@ -1707,6 +1712,7 @@ async fn create_task(
             status_id: body.status_id,
             title: body.title,
             description: body.description,
+            source_url: body.source_url,
             priority: body.priority,
             assignee_ids: body.assignee_ids,
             label_ids: body.label_ids,
@@ -1763,6 +1769,7 @@ async fn update_task(
         let patch = TaskPatch {
             title: body.title,
             description: body.description,
+            source_url: body.source_url,
             status_id: body.status_id,
             priority: body.priority,
             assignee_ids: body.assignee_ids,

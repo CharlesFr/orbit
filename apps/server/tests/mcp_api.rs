@@ -1193,6 +1193,118 @@ async fn agents_set_replace_and_clear_task_labels() {
 }
 
 #[tokio::test]
+async fn agents_set_update_clear_and_validate_task_source_url() {
+    let f = Fixture::new().await;
+    sqlx::query("UPDATE api_tokens SET scopes = 'tasks:read tasks:write' WHERE id = $1")
+        .bind(f.token_id.to_string())
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+    let status: String = sqlx::query_scalar(
+        "SELECT id FROM task_statuses WHERE project_id = $1 ORDER BY position LIMIT 1",
+    )
+    .bind(f.project.to_string())
+    .fetch_one(f.database.pool())
+    .await
+    .unwrap();
+
+    let created = f
+        .tool(
+            "create_task",
+            json!({
+                "project_id": f.project,
+                "status_id": status,
+                "title": "From transcript",
+                "source_url": "https://docs.google.com/document/d/abc/edit"
+            }),
+        )
+        .await;
+    let task = &created["result"]["structuredContent"];
+    assert_eq!(
+        task["source_url"], "https://docs.google.com/document/d/abc/edit",
+        "{created}"
+    );
+    let task_id = task["id"].as_str().unwrap().to_owned();
+
+    // Omitting source_url keeps the value.
+    let kept = f
+        .tool(
+            "update_task",
+            json!({"task_id": task_id, "expected_version": task["version"], "title": "From transcript 2"}),
+        )
+        .await;
+    let kept = &kept["result"]["structuredContent"];
+    assert_eq!(
+        kept["source_url"],
+        "https://docs.google.com/document/d/abc/edit"
+    );
+
+    // Updating via update_task replaces it.
+    let updated = f
+        .tool(
+            "update_task",
+            json!({
+                "task_id": task_id,
+                "expected_version": kept["version"],
+                "source_url": "https://example.com/notes/2"
+            }),
+        )
+        .await;
+    let updated = &updated["result"]["structuredContent"];
+    assert_eq!(updated["source_url"], "https://example.com/notes/2");
+
+    // Updating via bulk_update_tasks sets it.
+    let bulk = f
+        .tool(
+            "bulk_update_tasks",
+            json!({
+                "updates": [{
+                    "task_id": task_id,
+                    "expected_version": updated["version"],
+                    "source_url": "https://example.com/notes/3"
+                }]
+            }),
+        )
+        .await;
+    let bulk_task = &bulk["result"]["structuredContent"]["items"][0];
+    assert_eq!(
+        bulk_task["source_url"], "https://example.com/notes/3",
+        "{bulk}"
+    );
+
+    // Clearing via explicit null sets it to null.
+    let cleared = f
+        .tool(
+            "update_task",
+            json!({"task_id": task_id, "expected_version": bulk_task["version"], "source_url": null}),
+        )
+        .await;
+    let cleared = &cleared["result"]["structuredContent"];
+    assert_eq!(cleared["source_url"], Value::Null);
+
+    // Invalid URLs return a clear tool error.
+    let bad = f
+        .tool(
+            "create_task",
+            json!({
+                "project_id": f.project,
+                "status_id": status,
+                "title": "Bad",
+                "source_url": "javascript:alert(1)"
+            }),
+        )
+        .await;
+    assert_eq!(bad["result"]["isError"], true, "{bad}");
+    assert!(
+        bad["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("source_url"),
+        "{bad}"
+    );
+}
+
+#[tokio::test]
 async fn projects_can_be_created_only_by_all_projects_writers() {
     let f = Fixture::new().await;
     let create = json!({"name": "Agent tools", "key": "agt"});

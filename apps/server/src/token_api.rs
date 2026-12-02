@@ -173,6 +173,9 @@ pub struct ReadTask {
     pub title: String,
     /// Markdown.
     pub description: String,
+    /// Absolute http(s) URL of the task's external source; `null` when none.
+    #[schema(required = true)]
+    pub source_url: Option<String>,
     /// `none`, `low`, `medium`, `high` or `urgent`.
     pub priority: String,
     #[schema(value_type = Vec<String>)]
@@ -267,6 +270,7 @@ impl ReadTask {
             status_id: task.status_id,
             title: task.title,
             description: task.description,
+            source_url: task.source_url,
             priority: task.priority,
             assignee_ids: task.assignee_ids,
             label_ids: task.label_ids,
@@ -502,6 +506,8 @@ pub struct NewTask {
     pub status_id: Id,
     pub title: String,
     pub description: String,
+    /// Absolute http(s) URL of the task's external source, up to 2,048 bytes.
+    pub source_url: Option<String>,
     pub priority: String,
     pub assignee_ids: Vec<Id>,
     pub label_ids: Vec<Id>,
@@ -658,6 +664,8 @@ pub struct DocPatch {
 pub struct TaskPatch {
     pub title: Option<String>,
     pub description: Option<String>,
+    /// `Some(None)` clears the source URL.
+    pub source_url: Option<Option<String>>,
     pub status_id: Option<Id>,
     pub priority: Option<String>,
     pub assignee_ids: Option<Vec<Id>>,
@@ -1293,6 +1301,9 @@ impl Authorized<'_> {
             Some(&input.description),
             Some(&input.priority),
         )?;
+        if let Some(url) = input.source_url.as_deref() {
+            validate_source_url(url)?;
+        }
         if !self.approved(input.project_id) {
             return Err(TokenApiError::NotAvailable);
         }
@@ -1327,7 +1338,7 @@ impl Authorized<'_> {
             title: input.title,
             description: input.description,
             description_json: None,
-            source_url: None,
+            source_url: input.source_url,
             priority: input.priority,
             position: None,
             assignee_ids: input.assignee_ids,
@@ -1417,6 +1428,9 @@ impl Authorized<'_> {
             patch.description.as_deref(),
             patch.priority.as_deref(),
         )?;
+        if let Some(Some(url)) = patch.source_url.as_ref() {
+            validate_source_url(url)?;
+        }
         let recurrence = patch
             .recurrence
             .map(|value| value.map(|recurrence| recurrence.rule()).transpose())
@@ -1442,6 +1456,7 @@ impl Authorized<'_> {
                     changes: TaskChanges {
                         title: patch.title,
                         description: patch.description,
+                        source_url: patch.source_url,
                         status_id: patch.status_id,
                         priority: patch.priority,
                         assignee_ids: patch.assignee_ids,
@@ -2077,6 +2092,22 @@ fn validate_task_input(
         return Err(TokenApiError::Invalid(
             "Invalid task title, description or priority",
         ));
+    }
+    Ok(())
+}
+
+/// An absolute http(s) URL of at most 2,048 bytes with no whitespace, matching the web API.
+pub(crate) fn validate_source_url(url: &str) -> Result<()> {
+    let valid = url.len() <= 2048
+        && !url.chars().any(char::is_whitespace)
+        && reqwest::Url::parse(url).is_ok_and(|parsed| {
+            matches!(parsed.scheme(), "https" | "http") && parsed.host_str().is_some()
+        });
+    if !valid {
+        return Err(TaskError::Invalid {
+            field: "source_url",
+        }
+        .into());
     }
     Ok(())
 }
